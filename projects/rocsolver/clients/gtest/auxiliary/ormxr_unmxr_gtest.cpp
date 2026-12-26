@@ -116,7 +116,7 @@ Arguments ormqr_setup_arguments(ormqr_tuple tup)
     return arg;
 }
 
-template <bool BLOCKED>
+template <bool BLOCKED, rocblas_int MODE = 0>
 class ORMXR_UNMXR : public ::TestWithParam<ormqr_tuple>
 {
 protected:
@@ -129,6 +129,7 @@ protected:
     void run_tests()
     {
         Arguments arg = ormqr_setup_arguments(GetParam());
+        arg.alg_mode = MODE;
 
         if(arg.peek<rocblas_int>("m") == 0 && arg.peek<char>("side") == 'L'
            && arg.peek<char>("trans") == 'T')
@@ -151,6 +152,14 @@ class ORMQR : public ORMXR_UNMXR<true>
 };
 
 class UNMQR : public ORMXR_UNMXR<true>
+{
+};
+
+class ORMQR_TRSM : public ORMXR_UNMXR<true, 1>
+{
+};
+
+class UNMQR_TRSM : public ORMXR_UNMXR<true, 1>
 {
 };
 
@@ -211,3 +220,41 @@ INSTANTIATE_TEST_SUITE_P(checkin_lapack, ORMQR, Combine(ValuesIn(size_range), Va
 INSTANTIATE_TEST_SUITE_P(daily_lapack, UNMQR, Combine(ValuesIn(large_size_range), ValuesIn(op_range)));
 
 INSTANTIATE_TEST_SUITE_P(checkin_lapack, UNMQR, Combine(ValuesIn(size_range), ValuesIn(op_range)));
+
+// trsm path tests (alg_mode = qr_trsm)
+
+TEST_P(ORMQR_TRSM, __float)
+{
+    run_tests<float>();
+}
+
+TEST_P(ORMQR_TRSM, __double)
+{
+    run_tests<double>();
+}
+
+TEST_P(UNMQR_TRSM, __float_complex)
+{
+    run_tests<rocblas_float_complex>();
+}
+
+TEST_P(UNMQR_TRSM, __double_complex)
+{
+    run_tests<rocblas_double_complex>();
+}
+
+INSTANTIATE_TEST_SUITE_P(daily_lapack,
+                         ORMQR_TRSM,
+                         Combine(ValuesIn(large_size_range), ValuesIn(op_range)));
+
+INSTANTIATE_TEST_SUITE_P(checkin_lapack,
+                         ORMQR_TRSM,
+                         Combine(ValuesIn(size_range), ValuesIn(op_range)));
+
+INSTANTIATE_TEST_SUITE_P(daily_lapack,
+                         UNMQR_TRSM,
+                         Combine(ValuesIn(large_size_range), ValuesIn(op_range)));
+
+INSTANTIATE_TEST_SUITE_P(checkin_lapack,
+                         UNMQR_TRSM,
+                         Combine(ValuesIn(size_range), ValuesIn(op_range)));

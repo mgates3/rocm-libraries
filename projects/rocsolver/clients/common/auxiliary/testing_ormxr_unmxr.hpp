@@ -297,6 +297,19 @@ void testing_ormxr_unmxr(Arguments& argus)
 {
     // get arguments
     rocblas_local_handle handle;
+
+    if(MQR && argus.alg_mode == 1)
+    {
+        EXPECT_ROCBLAS_STATUS(
+            rocsolver_set_alg_mode(handle, rocsolver_function_geqrf, rocsolver_alg_mode_qr_trsm),
+            rocblas_status_success);
+        rocsolver_alg_mode alg_mode;
+        EXPECT_ROCBLAS_STATUS(
+            rocsolver_get_alg_mode(handle, rocsolver_function_geqrf, &alg_mode),
+            rocblas_status_success);
+        EXPECT_EQ(alg_mode, rocsolver_alg_mode_qr_trsm);
+    }
+
     char sideC = argus.get<char>("side");
     char transC = argus.get<char>("trans");
     rocblas_int m, n, k;
