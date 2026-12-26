@@ -105,11 +105,12 @@ const static vector<geqrf_tuple<I>> very_large_problem_range = {
     {{220, 220}, 16384},
 };
 
-// for checkin_lapack identity matrix tests: square/near-square, degenerate Householder
+// for checkin_lapack identity matrix tests: degenerate Householder
 const vector<geqrf_tuple<rocblas_int>> identity_problem_range = {
     {{4, 4}, 4},
     {{16, 20}, 16},
     {{64, 64}, 64},
+    {{192, 192}, 130}, // tall, n > NB: exercises blocked geqrf
 };
 
 template <typename I>
