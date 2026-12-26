@@ -83,15 +83,6 @@ try
     rocsolver_alg_mode geqrf_mode;
     ROCBLAS_CHECK(rocsolver_get_alg_mode(handle, rocsolver_function_geqrf, &geqrf_mode));
 
-    // allocate ipiv before the if/else so it outlives both branches and remains
-    // valid for copy_array_to_ptrs after geqrf returns
-    rocblas_device_malloc mem_ipiv(handle, size_ipiv);
-    if(!mem_ipiv)
-        return rocblas_status_memory_error;
-    void* ipiv = mem_ipiv[0];
-
-    rocblas_status status;
-
     if(geqrf_mode == rocsolver_alg_mode_qr_trmm)
     {
         // traditional (trmm) path: larft + larfb -- LAPACK-compatible default
@@ -110,9 +101,9 @@ try
                                                           size_Abyx_norms_trfact, size_diag_tmptr,
                                                           size_workArr, size_ipiv);
 
-        void *scalars, *work_workArr, *Abyx_norms_trfact, *diag_tmptr, *workArr;
+        void *scalars, *work_workArr, *Abyx_norms_trfact, *diag_tmptr, *workArr, *ipiv;
         rocblas_device_malloc mem(handle, size_scalars, size_work_workArr, size_Abyx_norms_trfact,
-                                  size_diag_tmptr, size_workArr);
+                                  size_diag_tmptr, size_workArr, size_ipiv);
         if(!mem)
             return rocblas_status_memory_error;
 
@@ -121,12 +112,24 @@ try
         Abyx_norms_trfact = mem[2];
         diag_tmptr = mem[3];
         workArr = mem[4];
+        ipiv = mem[5];
         if(size_scalars > 0)
             init_scalars(handle, (T*)scalars);
 
-        status = rocsolver_geqrf_template<true, false, T>(
+        rocblas_status status = rocsolver_geqrf_template<true, false, T>(
             handle, m, n, A, shiftA, lda, strideA, (T*)ipiv, strideP, batch_count, (T*)scalars,
             work_workArr, (T*)Abyx_norms_trfact, (T*)diag_tmptr, (T**)workArr);
+
+        // copy ipiv into tau while mem (and ipiv) is still alive
+        if(size_ipiv > 0)
+        {
+            hipStream_t stream;
+            rocblas_get_stream(handle, &stream);
+            rocblas_int blocks = ceildiv(strideP, 32);
+            ROCSOLVER_LAUNCH_KERNEL(copy_array_to_ptrs, dim3(blocks, batch_count), dim3(32, 1), 0,
+                                    stream, strideP, tau, (T*)ipiv);
+        }
+        return status;
     }
     else
     {
@@ -152,9 +155,10 @@ try
 
         // memory workspace allocation
         void *scalars, *work_workArr_work1, *work2, *work3, *work4, *Abyx_norms_trfact, *diag_tmptr,
-            *workArr;
+            *workArr, *ipiv;
         rocblas_device_malloc mem(handle, size_scalars, size_work_workArr_work1, size_work2, size_work3,
-                                  size_work4, size_Abyx_norms_trfact, size_diag_tmptr, size_workArr);
+                                  size_work4, size_Abyx_norms_trfact, size_diag_tmptr, size_workArr,
+                                  size_ipiv);
         if(!mem)
             return rocblas_status_memory_error;
 
@@ -166,28 +170,27 @@ try
         Abyx_norms_trfact = mem[5];
         diag_tmptr = mem[6];
         workArr = mem[7];
+        ipiv = mem[8];
         if(size_scalars > 0)
             init_scalars(handle, (T*)scalars);
 
         // execution
-        status = rocsolver_geqrf_template<true, false, T>(
+        rocblas_status status = rocsolver_geqrf_template<true, false, T>(
             handle, m, n, A, shiftA, lda, strideA, (T*)ipiv, strideP, batch_count, (T*)scalars,
             work_workArr_work1, work2, work3, work4, (T*)Abyx_norms_trfact, (T*)diag_tmptr,
             (T**)workArr, optim_mem);
+
+        // copy ipiv into tau while mem (and ipiv) is still alive
+        if(size_ipiv > 0)
+        {
+            hipStream_t stream;
+            rocblas_get_stream(handle, &stream);
+            rocblas_int blocks = ceildiv(strideP, 32);
+            ROCSOLVER_LAUNCH_KERNEL(copy_array_to_ptrs, dim3(blocks, batch_count), dim3(32, 1), 0,
+                                    stream, strideP, tau, (T*)ipiv);
+        }
+        return status;
     }
-
-    // copy ipiv into tau
-    if(size_ipiv > 0)
-    {
-        hipStream_t stream;
-        rocblas_get_stream(handle, &stream);
-
-        rocblas_int blocks = ceildiv(strideP, 32);
-        ROCSOLVER_LAUNCH_KERNEL(copy_array_to_ptrs, dim3(blocks, batch_count), dim3(32, 1), 0,
-                                stream, strideP, tau, (T*)ipiv);
-    }
-
-    return status;
 }
 catch(...)
 {
