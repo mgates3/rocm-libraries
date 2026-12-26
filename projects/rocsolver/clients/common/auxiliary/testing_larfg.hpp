@@ -154,6 +154,10 @@ void larfg_getError(const rocblas_handle handle,
     // (THIS DOES NOT ACCOUNT FOR NUMERICAL REPRODUCIBILITY ISSUES.
     // IT MIGHT BE REVISITED IN THE FUTURE)
 
+    // The public rocsolver_larfg always produces tau=0 for a degenerate (zero-norm)
+    // input (LAPACK-compatible). The tau=2 convention used by the internal trsm path
+    // is selected via the bool TAU2 template parameter and is exercised indirectly
+    // by the GEQRF_IDENTITY tests with alg_mode=qr_trsm.
     double err_alpha, err_tau;
     err_alpha = abs(ha[0][0] - ha_res[0][0]);
     err_tau = abs(htau[0][0] - htau_res[0][0]);
