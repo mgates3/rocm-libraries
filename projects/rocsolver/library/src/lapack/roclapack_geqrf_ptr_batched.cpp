@@ -83,8 +83,14 @@ try
     rocsolver_alg_mode geqrf_mode;
     ROCBLAS_CHECK(rocsolver_get_alg_mode(handle, rocsolver_function_geqrf, &geqrf_mode));
 
+    // allocate ipiv before the if/else so it outlives both branches and remains
+    // valid for copy_array_to_ptrs after geqrf returns
+    rocblas_device_malloc mem_ipiv(handle, size_ipiv);
+    if(!mem_ipiv)
+        return rocblas_status_memory_error;
+    void* ipiv = mem_ipiv[0];
+
     rocblas_status status;
-    void* ipiv;
 
     if(geqrf_mode == rocsolver_alg_mode_qr_trmm)
     {
@@ -106,7 +112,7 @@ try
 
         void *scalars, *work_workArr, *Abyx_norms_trfact, *diag_tmptr, *workArr;
         rocblas_device_malloc mem(handle, size_scalars, size_work_workArr, size_Abyx_norms_trfact,
-                                  size_diag_tmptr, size_workArr, size_ipiv);
+                                  size_diag_tmptr, size_workArr);
         if(!mem)
             return rocblas_status_memory_error;
 
@@ -115,7 +121,6 @@ try
         Abyx_norms_trfact = mem[2];
         diag_tmptr = mem[3];
         workArr = mem[4];
-        ipiv = mem[5];
         if(size_scalars > 0)
             init_scalars(handle, (T*)scalars);
 
@@ -149,8 +154,7 @@ try
         void *scalars, *work_workArr_work1, *work2, *work3, *work4, *Abyx_norms_trfact, *diag_tmptr,
             *workArr;
         rocblas_device_malloc mem(handle, size_scalars, size_work_workArr_work1, size_work2, size_work3,
-                                  size_work4, size_Abyx_norms_trfact, size_diag_tmptr, size_workArr,
-                                  size_ipiv);
+                                  size_work4, size_Abyx_norms_trfact, size_diag_tmptr, size_workArr);
         if(!mem)
             return rocblas_status_memory_error;
 
@@ -162,7 +166,6 @@ try
         Abyx_norms_trfact = mem[5];
         diag_tmptr = mem[6];
         workArr = mem[7];
-        ipiv = mem[8];
         if(size_scalars > 0)
             init_scalars(handle, (T*)scalars);
 
